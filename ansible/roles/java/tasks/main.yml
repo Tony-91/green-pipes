@@ -1,0 +1,49 @@
+---
+# Java application deployment tasks
+
+- name: Install Java
+  package:
+    name: "{{ java_package | default('openjdk-11-jdk') }}
+    state: present
+  when: ansible_os_family == 'Debian'
+
+- name: Install Java (RedHat)
+  yum:
+    name: "{{ java_package | default('java-11-openjdk') }}
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: Create application directory
+  file:
+    path: "/opt/{{ app_name }}"
+    state: directory
+    owner: "{{ app_user | default('appuser') }}"
+    group: "{{ app_group | default('appuser') }}"
+    mode: '0755'
+
+- name: Deploy application artifact
+  copy:
+    src: "{{ app_artifact_path | default('target/*.war') }}"
+    dest: "/opt/{{ app_name }}/app.war"
+    remote_src: yes
+    owner: "{{ app_user | default('appuser') }}"
+    group: "{{ app_group | default('appuser') }}"
+    mode: '0644'
+  notify: restart application
+
+- name: Create systemd service file
+  template:
+    src: "{{ app_service_template | default('java-app.service.j2') }}"
+    dest: "/etc/systemd/system/{{ app_name }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: 
+    - daemon-reload
+    - restart application
+
+- name: Enable and start application service
+  service:
+    name: "{{ app_name }}"
+    state: started
+    enabled: yes

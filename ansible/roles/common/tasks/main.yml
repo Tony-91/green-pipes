@@ -1,0 +1,17 @@
+---
+# Common tasks that run for all deployments
+
+- name: Ensure system packages are installed
+  apt:
+    name: "{{ item }}"
+    state: present
+    update_cache: yes
+  loop: "{{ common_system_packages }}"
+  when: ansible_os_family == 'Debian'
+
+- name: Ensure system packages are installed (RedHat)
+  yum:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ common_system_packages }}"
+  when: ansible_os_family == 'RedHat'

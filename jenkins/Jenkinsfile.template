@@ -1,0 +1,63 @@
+@Library('shared-library') _
+
+def config = readYaml file: 'config/pipeline-config.yaml'
+def appType = detectApplicationType()
+
+pipeline {
+    agent any
+    
+    environment {
+        APP_TYPE = appType
+        DOCKER_IMAGE = "${config.docker.registry}/${env.JOB_NAME}:${env.BUILD_NUMBER}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                script {
+                    buildStages.executeBuild(appType)
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                script {
+                    buildStages.executeTests(appType)
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            when {
+                expression { config.deployment.type == 'container' }
+            }
+            steps {
+                script {
+                    sh "docker build -t ${env.DOCKER_IMAGE} -f docker/templates/${appType}.Dockerfile ."
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                script {
+                    deployStages.deploy(appType, env.DOCKER_IMAGE)
+                }
+            }
+        }
+    }
+}
+
+def detectApplicationType() {
+    if (fileExists('pom.xml')) return 'java'
+    if (fileExists('package.json')) return 'nodejs'
+    if (fileExists('requirements.txt')) return 'python'
+    error "Could not detect application type"
+}
